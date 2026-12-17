@@ -1,0 +1,28 @@
+# ============================================================
+# MicroBiome-Builder(uberty) Python 依赖
+# 安装：pip install -r requirements.txt
+# 注意：DIAMOND 二进制与求解器许可证不在 pip 包内，详见 README.md
+# ============================================================
+
+# GUI 框架
+customtkinter>=5.2.0
+
+# 数据处理 / 表格导出
+pandas>=2.0.0
+numpy>=1.23.0
+
+# 外部工具的 Python 包（命令行入口 carve / smetana 由这两个包提供）
+carveme>=1.6.0
+smetana>=1.1.0
+
+# 开源求解器（无 CPLEX / Gurobi 学术授权时可让 CarveMe 使用，速度较慢）
+# 仅当你选择 scip 时需要；Windows 下建议用 conda 安装
+pyscipopt>=4.4.0
+
+# ------------------------------------------------------------
+# 以下依赖需按许可证单独安装，不能由本文件自动完成：
+#   - IBM CPLEX：pip install cplex         （需要学术许可证）
+#   - Gurobi：   pip install gurobipy      （需要许可证文件 gurobi.lic）
+#   - DIAMOND：  conda install -c bioconda diamond
+# SMETANA 官方支持 cplex / gurobi 求解器，请至少具备其中一个。
+# ------------------------------------------------------------
