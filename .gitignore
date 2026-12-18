@@ -1,0 +1,57 @@
+# ============================================================
+# MicroBiome-Builder(uberty) — Git 忽略规则
+# ============================================================
+
+# ---------- IDE / 编辑器配置 ----------
+# PyCharm 的项目配置（运行配置、窗口布局、索引等），每人本地不同，不提交
+.idea/
+# VS Code 配置
+.vscode/
+# JetBrains 其他产品
+*.iml
+*.iws
+*.ipr
+
+# ---------- Python 虚拟环境与缓存 ----------
+.venv/
+venv/
+env/
+ENV/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+build/
+dist/
+
+# ---------- 工具链缓存 ----------
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+.ipynb_checkpoints/
+
+# ---------- 本项目运行时生成的数据 ----------
+# CarveMe 模型、SMETANA 原始输出、排名结果和日志都在 workspace/ 下自动生成
+# 如果需要把某些结果纳入版本管理，可把对应行注释掉
+workspace/
+*.log
+
+# 打包产物（由 build_package.py 生成，体积很大，不入库）
+*.tar.gz
+*.zip
+
+# ---------- 本地环境变量 / 密钥 ----------
+.env
+.env.*
+!/.env.example
+
+# ---------- 无关的工具残留 ----------
+.jbeval/
+
+# ---------- 操作系统生成文件 ----------
+.DS_Store
+Thumbs.db
+desktop.ini
