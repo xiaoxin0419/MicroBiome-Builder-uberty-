@@ -31,6 +31,9 @@ import tkinter.ttk as ttk
 from core import Pipeline
 
 APP_TITLE = "MicroBiome-Builder (uberty)"
+# 程序所在目录。打包成免安装文件夹后，所有资源（diamond、workspace）都放在这里，
+# 不依赖用户当前的工作目录。
+APP_DIR = Path(__file__).resolve().parent
 
 
 class App(ctk.CTk):
@@ -156,36 +159,22 @@ class App(ctk.CTk):
         ).pack(side="left", padx=6)
 
     def _build_param_panel(self, parent: ctk.CTkFrame) -> None:
-        """右侧：K 值、进程数、求解器等参数。"""
+        """右侧：K 值、进程数等参数。求解器固定为 SCIP，不再向用户展示。"""
         frame = ctk.CTkFrame(parent)
         frame.grid(row=0, column=1, sticky="nsew", padx=(6, 0))
         for col in (1, 4):
             frame.columnconfigure(col, weight=1)
 
         ctk.CTkLabel(
-            frame, text="分析参数", font=ctk.CTkFont(weight="bold")
+            frame, text="分析参数（求解器：SCIP）", font=ctk.CTkFont(weight="bold")
         ).grid(row=0, column=0, columnspan=5, sticky="w", padx=10, pady=(8, 6))
 
-        # 每个字段占 3 列：[标签, 输入框, 浏览按钮(可选)]，一行放两个字段
+        # 一行放两个字段；路径、命令、求解器均固定，不再展示
         self.var_k = self._add_entry(frame, 1, 0, "K 值", "5")
         self.var_top = self._add_entry(frame, 1, 3, "展示前 X", "20")
         self.var_workers = self._add_entry(frame, 2, 0, "进程数(0=自动)", "0")
-        self.var_carve_solver = self._add_combo(
-            frame, 2, 3, "CarveMe求解器", ["cplex", "gurobi", "scip"], "cplex"
-        )
-        self.var_smetana_solver = self._add_combo(
-            frame, 3, 0, "SMETANA求解器", ["cplex", "gurobi", "scip"], "cplex"
-        )
         self.var_flavor = self._add_combo(
-            frame, 3, 3, "SBML flavor", ["", "fbc2", "cobra", "ucsd"], ""
-        )
-        self.var_carve_cmd = self._add_entry(frame, 4, 0, "CarveMe命令", "carve")
-        self.var_smetana_cmd = self._add_entry(frame, 4, 3, "SMETANA命令", "smetana")
-        self.var_diamond_dir = self._add_entry(
-            frame, 5, 0, "DIAMOND目录", "", browse=True
-        )
-        self.var_work_dir = self._add_entry(
-            frame, 5, 3, "工作目录", str(Path.cwd() / "workspace"), browse=True
+            frame, 2, 3, "SBML flavor", ["", "fbc2", "cobra", "ucsd"], ""
         )
 
         self.var_export_all = ctk.BooleanVar(value=False)
@@ -193,7 +182,7 @@ class App(ctk.CTk):
             frame,
             text="导出 CSV 时包含全部组合（默认仅导出展示的前 X 名）",
             variable=self.var_export_all,
-        ).grid(row=6, column=0, columnspan=6, sticky="w", padx=10, pady=(8, 10))
+        ).grid(row=3, column=0, columnspan=6, sticky="w", padx=10, pady=(8, 10))
 
     def _add_entry(
         self,
@@ -202,7 +191,6 @@ class App(ctk.CTk):
         col: int,
         label: str,
         default: str,
-        browse: bool = False,
     ) -> ctk.StringVar:
         """通用「标签 + 输入框」控件工厂。"""
         ctk.CTkLabel(parent, text=label).grid(
@@ -210,15 +198,8 @@ class App(ctk.CTk):
         )
         variable = ctk.StringVar(value=str(default))
         ctk.CTkEntry(parent, textvariable=variable).grid(
-            row=row, column=col + 1, sticky="ew", padx=(0, 4), pady=5
+            row=row, column=col + 1, sticky="ew", padx=(0, 8), pady=5
         )
-        if browse:
-            ctk.CTkButton(
-                parent,
-                text="...",
-                width=28,
-                command=lambda v=variable: self._browse_directory(v),
-            ).grid(row=row, column=col + 2, padx=(0, 8), pady=5)
         return variable
 
     def _add_combo(
@@ -303,12 +284,6 @@ class App(ctk.CTk):
         tree_scroll.grid(row=1, column=1, sticky="ns", padx=(0, 10), pady=(0, 10))
 
     # ================================================================ 文件操作
-    def _browse_directory(self, variable: ctk.StringVar) -> None:
-        """选择目录并写回对应的输入框。"""
-        chosen = filedialog.askdirectory(parent=self, title="选择目录")
-        if chosen:
-            variable.set(chosen)
-
     def _on_add_files(self) -> None:
         """多选 FASTA 文件，去重后加入列表。"""
         paths = filedialog.askopenfilenames(
@@ -380,13 +355,14 @@ class App(ctk.CTk):
 
         # 汇总为普通字典传给后台线程（线程之间不共享 Tk 控件）
         settings: Dict[str, Any] = {
-            "work_dir": self.var_work_dir.get().strip() or str(Path.cwd() / "workspace"),
-            "carve_exe": self.var_carve_cmd.get().strip() or "carve",
-            "smetana_exe": self.var_smetana_cmd.get().strip() or "smetana",
-            "carve_solver": self.var_carve_solver.get().strip(),
-            "smetana_solver": self.var_smetana_solver.get().strip(),
+            # 工作目录、DIAMOND 目录、外部命令、求解器均固定在程序目录下
+            "work_dir": str(APP_DIR / "workspace"),
+            "diamond_dir": str(APP_DIR / "tools" / "diamond"),
+            "carve_exe": "carve",
+            "smetana_exe": "smetana",
+            "carve_solver": "scip",
+            "smetana_solver": "scip",
             "flavor": self.var_flavor.get().strip(),
-            "diamond_dir": self.var_diamond_dir.get().strip(),
             "max_workers": workers,
         }
 

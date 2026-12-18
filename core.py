@@ -97,7 +97,10 @@ def _run_smetana_worker(task: Dict[str, Any]) -> Dict[str, Any]:
     result = CommunityResult(combo_id=combo_id, species=species_names)
 
     # ---------- 组装 SMETANA 命令 ----------
-    cmd: List[str] = [task["smetana_exe"], "-g", "-o", str(prefix)]
+    # smetana_prefix 可能是 ["smetana"]，也可能是
+    # [python.exe, ".../Scripts/smetana"]（Windows 上无 .exe 后缀时）
+    command_prefix = task.get("smetana_prefix") or [task["smetana_exe"]]
+    cmd: List[str] = list(command_prefix) + ["-g", "-o", str(prefix)]
     if task.get("flavor"):
         cmd += ["--flavor", str(task["flavor"])]
     if task.get("solver"):
@@ -229,8 +232,8 @@ class Pipeline:
         *,
         carve_exe: str = "carve",
         smetana_exe: str = "smetana",
-        carve_solver: str = "cplex",
-        smetana_solver: str = "cplex",
+        carve_solver: str = "scip",
+        smetana_solver: str = "scip",
         diamond_dir: str | Path | None = None,
         flavor: str = "",
         media: str = "",
@@ -303,6 +306,46 @@ class Pipeline:
             env["PATH"] = str(self.diamond_dir) + os.pathsep + env.get("PATH", "")
         return env
 
+    @staticmethod
+    def _resolve_executable(command: str) -> Optional[List[str]]:
+        """
+        把命令解析为可直接交给 subprocess 的列表，兼容 Windows 上的特殊情况。
+
+        背景：部分 Python 包（例如 smetana 1.2.x）在 Windows 上只安装了一个
+        没有 .exe 后缀的脚本 Scripts/smetana。shutil.which() 和 PowerShell 都
+        找不到它，但其实它就是一个 Python 脚本，可以直接用当前解释器执行。
+
+        :return: 命令前缀列表，例如 ["carve"] 或
+                 [r"C:\\...\\python.exe", r"C:\\...\\Scripts\\smetana"]；
+                 完全找不到时返回 None。
+        """
+        found = shutil.which(command)
+        if found:
+            return [found]
+
+        # 在 Python 环境的脚本目录中查找：优先 .exe/.cmd，其次无后缀脚本
+        script_dirs = [
+            Path(sys.executable).parent,
+            Path(sys.prefix) / "Scripts",
+            Path(sys.prefix) / "bin",
+        ]
+        seen = set()
+        for directory in script_dirs:
+            for suffix in (".exe", ".cmd", ""):
+                candidate = directory / (command + suffix)
+                key = str(candidate).lower()
+                if key in seen:
+                    continue
+                seen.add(key)
+                if not candidate.is_file():
+                    continue
+                if suffix:  # 可直接执行的可执行文件 / 批处理
+                    return [str(candidate)]
+                # 无后缀文件：当作 Python 脚本，用当前解释器执行
+                LOGGER.info("找到无扩展名脚本，改用 Python 执行：%s", candidate)
+                return [sys.executable, str(candidate)]
+        return None
+
     def check_environment(self) -> Dict[str, bool]:
         """
         检查外部命令是否可用，返回值可直接展示在 GUI 上。
@@ -317,8 +360,8 @@ class Pipeline:
             ).exists() or diamond_available
 
         status = {
-            "carve": shutil.which(self.carve_exe) is not None,
-            "smetana": shutil.which(self.smetana_exe) is not None,
+            "carve": self._resolve_executable(self.carve_exe) is not None,
+            "smetana": self._resolve_executable(self.smetana_exe) is not None,
             "diamond": diamond_available,
         }
         for name, ok in status.items():
@@ -342,8 +385,8 @@ class Pipeline:
             LOGGER.info("模型已存在，跳过 CarveMe：%s", model_path.name)
             return model_path
 
-        cmd = [
-            self.carve_exe,
+        carve_prefix = self._resolve_executable(self.carve_exe) or [self.carve_exe]
+        cmd = carve_prefix + [
             str(fasta),
             "-o",
             str(model_path),
@@ -433,6 +476,7 @@ class Pipeline:
             "model_paths": [str(name_to_model[name]) for name in combo],
             "output_dir": str(self.smetana_run_dir),
             "smetana_exe": self.smetana_exe,
+            "smetana_prefix": self._resolve_executable(self.smetana_exe) or [self.smetana_exe],
             "solver": self.smetana_solver,
             "flavor": self.flavor,
             "media": self.media,
